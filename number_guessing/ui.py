@@ -39,8 +39,7 @@ def prompt_name() -> str:
 
 
 def prompt_menu() -> str:
-    print(Fore.GREEN + "
-Main Menu:")
+    print(Fore.GREEN + "\nMain Menu:")
     print("1) Start Game")
     print("2) View Leaderboard")
     print("3) View Statistics")
@@ -74,35 +73,18 @@ def start_game_flow():
     name = prompt_name()
     difficulty = choose_difficulty()
     gen = play_round(name, difficulty)
-    next(gen)  # start generator
-    attempts_used = 0
-    start_time = time.time()
+    next(gen)
+    state = gen.send(None)
+
     while True:
-        state = gen.send(None)
-        # handle prompts from generator
         if state.get("error") == "invalid_input":
             print(Fore.RED + "Please enter a valid integer.")
-            continue
-        if state["status"] == "continue":
+        elif state["status"] == "continue":
             print(Fore.CYAN + f"Attempts left: {state['attempts_left']}")
-            guess = input(Fore.YELLOW + "Your guess: ")
-            try:
-                gen.send(int(guess))
-            except ValueError:
-                print(Fore.RED + "Invalid input — enter a number.")
-                # send back None to let generator yield invalid_input handling
-                gen.send(None)
         elif state["status"] == "hint":
             print(format_hint(state["hint"]))
             print(Fore.CYAN + f"Attempts left: {state['attempts_left']}")
-            guess = input(Fore.YELLOW + "Your guess: ")
-            try:
-                gen.send(int(guess))
-            except ValueError:
-                print(Fore.RED + "Invalid input — enter a number.")
-                gen.send(None)
         elif state["status"] == "won":
-            end_time = time.time()
             time_taken = state["time_taken"]
             score = state["score"]
             attempts = state["attempts_used"]
@@ -111,7 +93,6 @@ def start_game_flow():
             print(Fore.CYAN + f"Attempts used: {attempts}")
             print(Fore.CYAN + f"Time taken: {time_taken}s")
             print(Fore.MAGENTA + f"Score: {score}")
-            # achievements
             achievements = []
             history = player_history(name)
             if not any(h.get("score", 0) > 0 for h in history):
@@ -120,8 +101,7 @@ def start_game_flow():
                 achievements.append("Fast Guesser ⚡")
             if attempts == 1:
                 achievements.append("Perfect Guess 🎯")
-            # save to leaderboard
-            entry = Entry(name=name, score=score, attempts=attempts, time_seconds=time_taken, datetime=datetime.now().isoformat(), difficulty=difficulty)
+            entry = Entry(name=name, score=score, attempts=attempts, time_seconds=time_taken, datetime=datetime.now().isoformat(), difficulty=difficulty, won=True)
             add_entry(entry)
             print(Fore.YELLOW + "Achievements: " + (", ".join(achievements) if achievements else "None"))
             if prompt_replay():
@@ -136,11 +116,18 @@ def start_game_flow():
             print(Fore.CYAN + f"Attempts used: {attempts}")
             print(Fore.CYAN + f"Time taken: {time_taken}s")
             print(Fore.MAGENTA + f"Score: {score}")
-            entry = Entry(name=name, score=score, attempts=attempts, time_seconds=time_taken, datetime=datetime.now().isoformat(), difficulty=difficulty)
+            entry = Entry(name=name, score=score, attempts=attempts, time_seconds=time_taken, datetime=datetime.now().isoformat(), difficulty=difficulty, won=False)
             add_entry(entry)
             if prompt_replay():
                 return True
             return False
+
+        guess = input(Fore.YELLOW + "Your guess: ")
+        try:
+            state = gen.send(int(guess))
+        except ValueError:
+            print(Fore.RED + "Invalid input — enter a number.")
+            continue
 
 
 def view_leaderboard():

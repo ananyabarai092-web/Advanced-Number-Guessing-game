@@ -19,6 +19,7 @@ class Entry:
     time_seconds: float
     datetime: str
     difficulty: str
+    won: bool
 
 
 def _load() -> List[dict]:
@@ -26,7 +27,12 @@ def _load() -> List[dict]:
         return []
     try:
         with LB_FILE.open("r", encoding="utf-8") as f:
-            return json.load(f)
+            entries = json.load(f)
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict) and "won" not in entry:
+                    entry["won"] = False
+        return entries
     except Exception:
         return []
 
@@ -36,17 +42,25 @@ def _save(entries: List[dict]):
         json.dump(entries, f, indent=2)
 
 
+def _leaderboard_sort_key(entry: dict):
+    # Winners first, then faster completion times, then higher score.
+    won = entry.get("won", False)
+    time_seconds = entry.get("time_seconds", float("inf"))
+    score = entry.get("score", 0)
+    return (not won, time_seconds, -score)
+
+
 def add_entry(entry: Entry):
     entries = _load()
     entries.append(asdict(entry))
-    # keep only latest 1000 entries for size
-    entries = sorted(entries, key=lambda e: e.get("score", 0), reverse=True)[:1000]
+    # Keep best results: winners first, then faster times, then higher score.
+    entries = sorted(entries, key=_leaderboard_sort_key)[:1000]
     _save(entries)
 
 
 def top(n: int = 10) -> List[dict]:
     entries = _load()
-    entries = sorted(entries, key=lambda e: e.get("score", 0), reverse=True)
+    entries = sorted(entries, key=_leaderboard_sort_key)
     return entries[:n]
 
 
@@ -58,7 +72,7 @@ def stats() -> dict:
     highest = max(scores)
     average = mean(scores)
     games_played = len(entries)
-    wins = sum(1 for e in entries if e.get("score", 0) > 0)
+    wins = sum(1 for e in entries if e.get("won", False))
     win_rate = wins / games_played * 100 if games_played else 0.0
     return {
         "highest_score": highest,
@@ -78,7 +92,7 @@ def export_csv(path: Path):
     import csv
 
     with open(path, "w", newline='', encoding='utf-8') as csvfile:
-        fieldnames = ["name", "score", "attempts", "time_seconds", "datetime", "difficulty"]
+        fieldnames = ["name", "score", "attempts", "time_seconds", "datetime", "difficulty", "won"]
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
         writer.writeheader()
         for e in entries:
